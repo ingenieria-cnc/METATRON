@@ -51,14 +51,15 @@ def run_tool(command: list, timeout: int = 120) -> str:
 
 def run_nmap(target: str) -> str:
     """
-    nmap -sV -sC -T4 --open
+    nmap -Pn -sV -sC -T4 --open
+    -Pn  : asume que está levantado el host sin usar ping
     -sV  : detect service versions
     -sC  : run default scripts (basic vuln checks)
     -T4  : aggressive timing (faster)
     --open : only show open ports
     """
-    print(f"  [*] nmap -sV -sC -T4 --open {target}")
-    return run_tool(["nmap", "-sV", "-sC", "-T4", "--open", target], timeout=180)
+    print(f"  [*] nmap -Pn -sV -sC -T4 --open {target}")
+    return run_tool(["nmap", "-Pn", "-sV", "-sC", "-T4", "--open", target], timeout=180)
 
 
 def run_whois(target: str) -> str:

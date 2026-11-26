@@ -1,4 +1,4 @@
-# METATRON — Fork CNC
+# METATRON — Fork CNC (Centro Nacional de Ciberseguridad)
 
 METATRON es un asistente local para tareas de reconocimiento, análisis y validación de seguridad.
 

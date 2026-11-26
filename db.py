@@ -56,6 +56,22 @@ def save_vulnerability(sl_no: int, vuln_name: str, severity: str,
     conn.close()
     return vuln_id
 
+def save_observation(sl_no: int, observation: str,
+                     port: str = "", service: str = "") -> int:
+    """Insert an observation linked to a session."""
+    conn = get_connection()
+    c = conn.cursor()
+
+    c.execute("""
+        INSERT INTO observations (sl_no, observation, port, service)
+        VALUES (%s, %s, %s, %s)
+    """, (sl_no, observation, port, service))
+
+    conn.commit()
+    observation_id = c.lastrowid
+    conn.close()
+
+    return observation_id
 
 def save_fix(sl_no: int, vuln_id: int, fix_text: str, source: str = "ai"):
     """Insert a fix linked to a vulnerability."""
@@ -126,6 +142,9 @@ def get_session(sl_no: int) -> dict:
     c.execute("SELECT * FROM vulnerabilities WHERE sl_no = %s", (sl_no,))
     vulns = c.fetchall()
 
+    c.execute("SELECT * FROM observations WHERE sl_no = %s", (sl_no,))
+    observations = c.fetchall()
+
     c.execute("SELECT * FROM fixes WHERE sl_no = %s", (sl_no,))
     fixes = c.fetchall()
 
@@ -140,6 +159,7 @@ def get_session(sl_no: int) -> dict:
     return {
         "history":   history,
         "vulns":     vulns,
+        "observations": observations,
         "fixes":     fixes,
         "exploits":  exploits,
         "summary":   summary
@@ -154,6 +174,13 @@ def get_vulnerabilities(sl_no: int):
     conn.close()
     return rows
 
+def get_observations(sl_no: int):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM observations WHERE sl_no = %s", (sl_no,))
+    rows = c.fetchall()
+    conn.close()
+    return rows
 
 def get_fixes(sl_no: int):
     conn = get_connection()
@@ -302,6 +329,13 @@ def print_session(data: dict):
     print(f"  SL# {h[0]} | Target: {h[1]} | {h[2]} | {h[3]}")
     print(f"{'═'*60}")
 
+    print("\n[ OBSERVATIONS ]")
+    if data["observations"]:
+        for o in data["observations"]:
+            print(f"  id={o[0]} | {o[2]} | Port: {o[3]} | Service: {o[4]}")
+    else:
+        print("  None recorded.")
+
     print("\n[ VULNERABILITIES ]")
     if data["vulns"]:
         for v in data["vulns"]:
@@ -331,7 +365,7 @@ def print_session(data: dict):
         s = data["summary"]
         print(f"  Risk Level : {s[4]}")
         print(f"  Generated  : {s[5]}")
-        print(f"\n  AI Analysis:\n  {s[3][:500]}{'...' if len(str(s[3])) > 500 else ''}")
+        print(f"\n  AI Analysis:\n  {s[3]}")
     else:
         print("  None recorded.")
     print()

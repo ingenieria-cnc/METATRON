@@ -11,6 +11,7 @@ from db import (
     get_connection,
     create_session,
     save_vulnerability,
+    save_observation,
     save_fix,
     save_exploit,
     save_summary,
@@ -49,7 +50,7 @@ def banner():
     ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║   ██║   ██║  ██║╚██████╔╝██║ ╚████║
     ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝
 \033[0m
-    \033[90mAI Penetration Testing Assistant  |  Model: metatron-qwen  |  Parrot OS\033[0m
+    \033[90mAI Asistente de reconocimiento inicial |  Model: metatron-qwen  |  Parrot OS\033[0m
     \033[90m─────────────────────────────────────────────────────────────────────\033[0m
 """)
 
@@ -130,6 +131,16 @@ def new_scan():
     # ── save everything to DB ──────────────────
     divider("SAVING TO DATABASE")
 
+    # save observations
+    for obs in result["observations"]:
+        save_observation(
+            sl_no,
+            obs["observation"],
+            obs.get("port", ""),
+            obs.get("service", "")
+        )
+        success(f"Saved observation: {obs['observation']}")
+
     # save vulnerabilities and their fixes
     for vuln in result["vulnerabilities"]:
         vuln_id = save_vulnerability(
@@ -160,7 +171,7 @@ def new_scan():
     save_summary(
         sl_no,
         result["raw_scan"],
-        result["full_response"],
+        result["summary"],
         result["risk_level"]
     )
 
