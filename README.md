@@ -1,4 +1,5 @@
-# METATRON — Fork CNC (Centro Nacional de Ciberseguridad)
+# METATRON — Fork CNC  
+## Centro Nacional de Ciberseguridad
 
 METATRON es un asistente local para tareas de reconocimiento, análisis y validación de seguridad.
 
@@ -44,7 +45,7 @@ METATRON **no realiza explotación automática de vulnerabilidades** y no debe i
 
 ## 3. Modelo de análisis
 
-El procesamiento de resultados se estructura conceptualmente en tres niveles:
+El procesamiento de resultados se estructura conceptualmente en tres niveles.
 
 ### OBSERVATION
 
@@ -88,7 +89,7 @@ Antes de aceptar un hallazgo se recomienda comprobar:
 
 ## 4. Arquitectura
 
-La arquitectura principal se divide en tres componentes:
+La arquitectura principal se divide en tres componentes.
 
 ### `metatron.py`
 
@@ -216,85 +217,412 @@ summary
 
 El archivo de esquema permite recrear la estructura de la base sin incluir datos históricos de análisis.
 
-Ejemplo:
+---
 
-```bash
-sudo mysql -e "CREATE DATABASE metatron;"
-sudo mysql metatron < metatron_schema.sql
+## 9. Requisitos
+
+Se recomienda desplegar METATRON en una máquina virtual dedicada.
+
+### Requisitos generales
+
+- Linux basado en Debian;
+- Python 3;
+- MariaDB;
+- Ollama;
+- Git;
+- conexión de red hacia los activos autorizados;
+- recursos suficientes para ejecutar el modelo local.
+
+### Herramientas de reconocimiento
+
+METATRON utiliza:
+
+```text
+nmap
+whois
+whatweb
+curl
+dig
+nikto
 ```
 
 ---
 
-## 9. Instalación
+## 10. Instalación
 
-Se recomienda desplegar METATRON en una máquina virtual dedicada.
-
-Cada organismo debería realizar su propia instalación y controlar:
-
-- sistema operativo;
-- permisos;
-- credenciales;
-- acceso a Internet;
-- VLAN o segmentos de red accesibles;
-- reglas de firewall;
-- recursos asignados;
-- versión del modelo de lenguaje.
-
-### Clonar el repositorio
+### 10.1 Clonar el repositorio
 
 ```bash
-git clone https://github.com/ingenieria-cnc/METATRON
+git clone https://github.com/ingenieria-cnc/METATRON.git
 cd METATRON
 ```
 
-### Crear entorno virtual
+---
+
+### 10.2 Crear y activar el entorno virtual
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-### Instalar dependencias
+---
+
+### 10.3 Instalar dependencias de Python
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### Configurar MariaDB
+---
 
-Crear la base:
+### 10.4 Instalar herramientas del sistema
+
+En sistemas Debian, Parrot OS o derivados:
+
+```bash
+sudo apt update
+sudo apt install -y nmap whois whatweb curl dnsutils nikto mariadb-server
+```
+
+Verificar:
+
+```bash
+nmap --version
+whois --version
+whatweb --version
+curl --version
+dig -v
+nikto -Version
+```
+
+---
+
+## 11. Configuración de MariaDB
+
+### 11.1 Iniciar y habilitar MariaDB
+
+```bash
+sudo systemctl start mariadb
+sudo systemctl enable mariadb
+```
+
+Verificar:
+
+```bash
+sudo systemctl status mariadb
+```
+
+---
+
+### 11.2 Crear la base de datos
 
 ```bash
 sudo mysql -e "CREATE DATABASE metatron;"
 ```
 
-Importar el esquema:
+---
+
+### 11.3 Importar el esquema
+
+Desde el directorio del proyecto:
 
 ```bash
 sudo mysql metatron < metatron_schema.sql
 ```
 
-### Configurar Ollama
+---
 
-Instalar Ollama y descargar o crear el modelo definido para la implementación.
+### 11.4 Verificar las tablas
 
-La configuración del modelo puede encontrarse en:
+```bash
+sudo mysql metatron
+```
+
+Luego:
+
+```sql
+SHOW TABLES;
+```
+
+La salida debería incluir:
+
+```text
+exploits_attempted
+fixes
+history
+observations
+summary
+vulnerabilities
+```
+
+Salir con:
+
+```sql
+EXIT;
+```
+
+---
+
+## 12. Configuración de Ollama y modelo local
+
+METATRON utiliza Ollama para ejecutar el modelo de lenguaje de forma local.
+
+### 12.1 Instalar Ollama
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+Verificar:
+
+```bash
+ollama --version
+```
+
+---
+
+### 12.2 Verificar el servicio de Ollama
+
+```bash
+systemctl status ollama
+```
+
+Si fuera necesario:
+
+```bash
+sudo systemctl enable --now ollama
+```
+
+También puede verificarse con:
+
+```bash
+ollama list
+```
+
+---
+
+### 12.3 Descargar el modelo base
+
+El `Modelfile` incluido en esta versión utiliza actualmente:
+
+```text
+huihui_ai/qwen3.5-abliterated:9b
+```
+
+Descargarlo con:
+
+```bash
+ollama pull huihui_ai/qwen3.5-abliterated:9b
+```
+
+> **Nota de recursos:** el modelo de 9B requiere una cantidad significativa de memoria RAM. Se recomienda validar previamente que la VM destinada a METATRON cuente con recursos suficientes.
+
+> **Nota de compatibilidad:** esta versión del fork fue validada utilizando el modelo de 9B indicado en el `Modelfile`. El uso de modelos alternativos puede modificar la calidad y comportamiento del análisis y debe considerarse una configuración no validada hasta ser probada.
+
+---
+
+### 12.4 Crear el modelo utilizado por METATRON
+
+Desde el directorio del proyecto:
+
+```bash
+ollama create metatron-qwen -f Modelfile
+```
+
+Este comando crea el modelo local:
+
+```text
+metatron-qwen
+```
+
+utilizando los parámetros definidos en:
 
 ```text
 Modelfile
 ```
 
-### Ejecutar METATRON
+La configuración actual es:
+
+```text
+Modelo base: huihui_ai/qwen3.5-abliterated:9b
+Contexto:    16384 tokens
+Temperature: 0.7
+Top-k:       10
+Top-p:       0.9
+```
+
+---
+
+### 12.5 Verificar el modelo
+
+```bash
+ollama list
+```
+
+La salida debería incluir:
+
+```text
+metatron-qwen
+```
+
+---
+
+### 12.6 Prueba opcional del modelo
+
+Puede verificarse que el modelo responda correctamente ejecutando:
+
+```bash
+ollama run metatron-qwen
+```
+
+Una vez verificado, puede finalizarse la sesión interactiva.
+
+METATRON se comunica con Ollama localmente y no requiere enviar evidencia a servicios externos de inteligencia artificial.
+
+---
+
+## 13. Ejecución
+
+Activar el entorno virtual:
+
+```bash
+source venv/bin/activate
+```
+
+Ejecutar:
 
 ```bash
 python3 metatron.py
 ```
 
+El menú principal permite:
+
+```text
+[1] New Scan
+[2] View History
+[3] Exit
+```
+
+Durante un nuevo análisis puede seleccionarse una o más herramientas de reconocimiento.
+
+Ejemplo:
+
+```text
+[1] nmap
+[2] whois
+[3] whatweb
+[4] curl headers
+[5] dig DNS
+[6] nikto
+[a] Run all
+```
+
+METATRON ejecuta las herramientas seleccionadas, procesa sus resultados mediante el modelo local y almacena la información estructurada en MariaDB.
+
 ---
 
-## 10. Modelo de distribución
+## 14. Flujo de análisis
 
-Este fork se distribuye siguiendo un enfoque basado en:
+El flujo general es:
+
+```text
+Objetivo autorizado
+        ↓
+Herramientas de reconocimiento
+        ↓
+Evidencia técnica
+        ↓
+Análisis mediante LLM local
+        ↓
+OBSERVATION
+VALIDATION
+VULN
+        ↓
+Revisión del analista
+        ↓
+Persistencia en MariaDB
+```
+
+METATRON puede solicitar comprobaciones adicionales cuando la evidencia inicial no resulta suficiente.
+
+También controla las llamadas repetidas a herramientas para evitar ejecuciones redundantes durante una misma sesión de análisis.
+
+---
+
+## 15. Estructura del proyecto
+
+```text
+METATRON/
+├── metatron.py
+├── llm.py
+├── db.py
+├── tools.py
+├── search.py
+├── export.py
+├── Modelfile
+├── metatron_schema.sql
+├── requirements.txt
+├── README.md
+├── LICENSE
+└── screenshots/
+```
+
+### Archivos principales
+
+```text
+metatron.py
+```
+
+Orquestación y CLI.
+
+```text
+llm.py
+```
+
+Análisis mediante LLM, interpretación de evidencia y control del flujo.
+
+```text
+db.py
+```
+
+Persistencia en MariaDB.
+
+```text
+tools.py
+```
+
+Ejecución de herramientas de reconocimiento.
+
+```text
+search.py
+```
+
+Funciones auxiliares de búsqueda.
+
+```text
+export.py
+```
+
+Exportación de resultados.
+
+```text
+Modelfile
+```
+
+Definición del modelo local utilizado por Ollama.
+
+```text
+metatron_schema.sql
+```
+
+Esquema reproducible de MariaDB.
+
+---
+
+## 16. Modelo de distribución
+
+Este fork se distribuye siguiendo un enfoque basado en tres principios.
 
 ### Auditable
 
@@ -333,13 +661,31 @@ Esto permite identificar exactamente qué versión fue probada y desplegada.
 
 ---
 
-## 11. Relación con el proyecto original
+## 17. Relación con el proyecto original
 
 Este repositorio es un fork de un proyecto open source preexistente.
 
-Se recomienda mantener configurado el repositorio original como `upstream` para facilitar el seguimiento de cambios futuros.
+Proyecto original:
+
+```text
+https://github.com/sooryathejas/METATRON
+```
+
+Fork CNC:
+
+```text
+https://github.com/ingenieria-cnc/METATRON
+```
+
+Se recomienda mantener configurado el repositorio original como `upstream`.
 
 Ejemplo:
+
+```bash
+git remote add upstream https://github.com/sooryathejas/METATRON.git
+```
+
+Verificar:
 
 ```bash
 git remote -v
@@ -361,7 +707,7 @@ Esto permite:
 
 ---
 
-## 12. Recomendaciones de despliegue
+## 18. Recomendaciones de despliegue
 
 Para una primera implementación se recomienda:
 
@@ -378,7 +724,7 @@ No se recomienda otorgar acceso irrestricto a múltiples redes desde el primer d
 
 ---
 
-## 13. Uso autorizado
+## 19. Uso autorizado
 
 METATRON debe utilizarse únicamente sobre:
 
@@ -392,7 +738,7 @@ El uso de esta herramienta contra sistemas sin autorización puede violar normas
 
 ---
 
-## 14. Limitaciones conocidas
+## 20. Limitaciones conocidas
 
 METATRON puede producir resultados incorrectos o incompletos.
 
@@ -410,7 +756,7 @@ Un hallazgo generado por METATRON no debe incorporarse automáticamente a un inf
 
 ---
 
-## 15. Rol del analista
+## 21. Rol del analista
 
 METATRON debe considerarse un asistente.
 
@@ -428,7 +774,7 @@ La responsabilidad del analista incluye:
 
 ---
 
-## 16. Estado del proyecto
+## 22. Estado del proyecto
 
 Estado actual:
 
@@ -448,7 +794,7 @@ Las futuras mejoras deberían surgir principalmente de:
 
 ---
 
-## 17. Seguridad y reporte de problemas
+## 23. Seguridad y reporte de problemas
 
 Los problemas relacionados con:
 
@@ -461,7 +807,7 @@ Los problemas relacionados con:
 
 deberían reportarse mediante los mecanismos definidos en este repositorio.
 
-No incluir en los reportes públicos:
+No incluir en reportes públicos:
 
 - credenciales;
 - direcciones internas sensibles;
@@ -472,7 +818,7 @@ No incluir en los reportes públicos:
 
 ---
 
-## 18. Licencia
+## 24. Licencia
 
 Este fork mantiene la licencia correspondiente al proyecto original.
 
@@ -488,7 +834,7 @@ para conocer los términos aplicables.
 
 ---
 
-## 19. Principio de diseño
+## 25. Principio de diseño
 
 METATRON no busca reemplazar al analista ni automatizar completamente su criterio.
 
