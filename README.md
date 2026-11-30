@@ -300,52 +300,108 @@ nikto -Version
 
 ## 11. Configuración de MariaDB
 
+Este procedimiento completa la configuración de la base y del usuario que utiliza METATRON. Crear únicamente la base de datos no es suficiente: la aplicación necesita una cuenta propia con permisos sobre ella.
+
+**Ámbito de ejecución:** todos los comandos de esta sección se ejecutan dentro de la máquina virtual dedicada a METATRON. MariaDB debe estar instalado allí, según la sección 10.4; no es necesario instalarlo en el equipo anfitrión. Los comandos SQL se ejecutan en la consola de MariaDB; los comandos Bash, en la terminal de Linux.
+
 ### 11.1 Iniciar y habilitar MariaDB
+
+Iniciar el servicio:
 
 ```bash
 sudo systemctl start mariadb
+```
+
+Habilitar su inicio automático dentro de la VM:
+
+```bash
 sudo systemctl enable mariadb
 ```
 
-Verificar:
+Verificar el estado:
 
 ```bash
-sudo systemctl status mariadb
+sudo systemctl status mariadb --no-pager
 ```
+
+El servicio debe indicar `active (running)`. Si no está activo, resolver el error antes de continuar.
 
 ---
 
-### 11.2 Crear la base de datos
+### 11.2 Definir las credenciales de la aplicación
 
-```bash
-sudo mysql -e "CREATE DATABASE metatron;"
+La función `get_connection()` de `db.py` utiliza los siguientes parámetros en la versión revisada:
+
+```text
+Servidor:   localhost
+Usuario:    metatron
+Contraseña: 123
+Base:       metatron
 ```
+
+La contraseña `123` debe reemplazarse antes de utilizar la aplicación. Definir una contraseña única, aleatoria y almacenarla en el gestor de contraseñas del organismo. Para facilitar su inclusión en SQL y Python sin problemas de escape, puede utilizarse una contraseña de 32 caracteres alfanuméricos.
+
+En los pasos siguientes, sustituir `REEMPLAZAR_POR_TU_CLAVE_ALFANUMERICA` por esa misma contraseña tanto en MariaDB como en `db.py`. El texto de ejemplo no debe utilizarse como contraseña real.
 
 ---
 
-### 11.3 Importar el esquema
+### 11.3 Crear la base de datos y el usuario
 
-Desde el directorio del proyecto:
+**Este procedimiento corresponde a una instalación nueva.** Si ya existe una base `metatron` con análisis, no eliminarla ni importar nuevamente el esquema. Revisar su estado y realizar un respaldo antes de cualquier intervención sobre su estructura.
 
-```bash
-sudo mysql metatron < metatron_schema.sql
-```
-
----
-
-### 11.4 Verificar las tablas
+Ingresar como administrador local de MariaDB:
 
 ```bash
-sudo mysql metatron
+sudo mariadb
 ```
 
-Luego:
+Ejecutar en la consola SQL, reemplazando primero la contraseña de ejemplo:
 
 ```sql
-SHOW TABLES;
+CREATE DATABASE metatron CHARACTER SET utf8mb4;
+
+CREATE USER 'metatron'@'localhost'
+IDENTIFIED BY 'REEMPLAZAR_POR_TU_CLAVE_ALFANUMERICA';
+
+GRANT ALL PRIVILEGES ON metatron.*
+TO 'metatron'@'localhost';
+
+SHOW GRANTS FOR 'metatron'@'localhost';
+
+EXIT;
 ```
 
-La salida debería incluir:
+La base utiliza `utf8mb4` para almacenar texto Unicode. La cuenta queda restringida al acceso local y recibe permisos sobre `metatron.*`, sin privilegios globales ni capacidad para conceder permisos a otras cuentas. `SHOW GRANTS` debe mostrar la concesión sobre esa base; puede incluir también una línea `USAGE ON *.*`, que no otorga privilegios globales efectivos.
+
+Si `CREATE DATABASE` o `CREATE USER` informa que el objeto ya existe, detener este procedimiento de instalación nueva y revisar la configuración existente; no eliminar objetos para forzar su ejecución. Si los objetos se crearon correctamente y solo falló una instrucción posterior, corregir ese paso sin repetir toda la secuencia.
+
+---
+
+### 11.4 Importar el esquema únicamente en la base nueva
+
+Desde la terminal de Linux, ubicarse en la raíz del repositorio clonado, donde están `db.py` y `metatron_schema.sql`.
+
+> **Advertencia: importación destructiva.** `metatron_schema.sql` contiene instrucciones para eliminar y recrear tablas. Ejecutar la importación siguiente solamente sobre la base nueva y sin datos. No repetirla sobre una base con análisis que deban conservarse. El archivo no es una migración incremental.
+
+Importar:
+
+```bash
+sudo mariadb metatron < metatron_schema.sql
+```
+
+La importación debe finalizar sin errores. No continuar con la ejecución de METATRON si el esquema no se importó correctamente.
+
+---
+
+### 11.5 Verificar las tablas y el acceso del usuario
+
+Comprobar la estructura como administrador:
+
+```bash
+sudo mariadb metatron -e "SHOW TABLES;"
+```
+
+Deben aparecer estas seis tablas:
 
 ```text
 exploits_attempted
@@ -356,11 +412,75 @@ summary
 vulnerabilities
 ```
 
-Salir con:
+Verificar también el acceso con la cuenta de la aplicación:
 
-```sql
-EXIT;
+```bash
+mariadb -h localhost -u metatron -p metatron -e "SHOW TABLES;"
 ```
+
+Ingresar la contraseña definida en el paso 11.3 cuando se solicite. No escribirla como argumento del comando. La salida debe mostrar las mismas seis tablas. Esta comprobación confirma el acceso del usuario; la prueba de Python del paso 11.7 verifica la conexión utilizada realmente por METATRON.
+
+---
+
+### 11.6 Actualizar la contraseña en `db.py`
+
+Desde la raíz del repositorio:
+
+```bash
+nano db.py
+```
+
+En la función `get_connection()`, reemplazar:
+
+```python
+password="123",
+```
+
+por:
+
+```python
+password="REEMPLAZAR_POR_TU_CLAVE_ALFANUMERICA",
+```
+
+Usar exactamente la contraseña configurada en MariaDB. Conservar los parámetros `host="localhost"`, `user="metatron"` y `database="metatron"`.
+
+Guardar con `Ctrl+O`, confirmar con Enter y salir con `Ctrl+X`.
+
+**Gestión de credenciales:** la implementación actual almacena la contraseña en texto claro dentro de `db.py`. Limitar el acceso a ese archivo a las cuentas que lo necesiten y no incluir la contraseña real en commits, capturas, reportes ni archivos distribuidos. Si se publica una credencial por error, reemplazarla tanto en MariaDB como en la configuración local. El uso de variables de entorno o de un gestor de secretos requiere adaptar el código; no basta con definir una variable mientras `db.py` conserve una contraseña fija.
+
+---
+
+### 11.7 Probar la conexión desde Python
+
+Desde la raíz del repositorio, activar el entorno virtual creado en la sección 10.2:
+
+```bash
+source venv/bin/activate
+```
+
+Ejecutar sin `sudo`, utilizando las dependencias instaladas en ese entorno:
+
+```bash
+python -c "from db import get_connection; c=get_connection(); print('MariaDB OK'); c.close()"
+```
+
+Resultado esperado:
+
+```text
+MariaDB OK
+```
+
+Si falla, revisar según el mensaje:
+
+| Mensaje o condición | Verificación |
+| --- | --- |
+| `Access denied for user 'metatron'` | Confirmar que la cuenta exista, que tenga permisos sobre `metatron.*` y que la contraseña de `db.py` coincida con la definida en MariaDB. |
+| `Unknown database 'metatron'` | Verificar la creación de la base en la misma instancia local a la que se conecta la aplicación. |
+| No se puede conectar con el servidor local | Comprobar que MariaDB esté activo dentro de la VM. |
+| `No module named 'mysql'` | Activar `venv` y verificar que `pip install -r requirements.txt` haya finalizado correctamente. |
+| Faltan tablas | Revisar la salida de la importación; no repetirla sobre una base con datos para intentar resolver el error. |
+
+**Criterio de aceptación:** MariaDB está activo, el usuario `metatron` puede consultar las seis tablas y la prueba con `get_connection()` muestra `MariaDB OK`. Esta prueba verifica la conexión; la persistencia de un análisis completo se valida durante la prueba funcional de METATRON.
 
 ---
 
